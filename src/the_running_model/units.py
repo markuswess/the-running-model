@@ -56,3 +56,15 @@ def k_sat_to_si(k):
 def beta_to_si(beta):
     """Drift rate: bpm/min -> Hz/s."""
     return beta / 3600.0
+
+
+def k_to_metres_per_excess_beat(k):
+    """Linear slope: bpm per km/h -> metres per excess heartbeat."""
+    if k <= 0:
+        return float("inf")
+    return 1000.0 / (60.0 * k)
+
+
+def k_to_excess_beats_per_km(k):
+    """Linear slope: bpm per km/h -> excess heartbeats per km."""
+    return 60.0 * k
