@@ -72,6 +72,25 @@ def _param_input(label, observable):
     return widget
 
 
+def _example_run_csv() -> str:
+    """Read the bundled example run from the package."""
+    try:
+        from importlib.resources import files
+
+        return (
+            files(__package__) / "examples" / "interval_session.csv"
+        ).read_text(encoding="utf-8")
+    except Exception:
+        import pkgutil
+
+        payload = pkgutil.get_data(
+            __package__, "examples/interval_session.csv"
+        )
+        if payload is None:
+            raise
+        return payload.decode("utf-8")
+
+
 def _fmt_pace_short(pace):
     """Format a pace in min/km as mm:ss (without the unit)."""
     minutes = int(pace)
@@ -219,9 +238,9 @@ _INTRO_MORE = (
     r"equivalent readings: $k_\mathrm{linear}$ in bpm per km/h, or "
     r"$d = 16.667/k_\mathrm{linear}$ metres per excess heartbeat "
     r"(equivalently $60\,k_\mathrm{linear}$ excess beats per km). A data "
-    r"mode accepts a CSV or FIT run, uses the recorded or available "
-    r"grade-adjusted pace, and reports RMSE, MAE and bias (model minus "
-    r"actual). The fit button estimates the active model's parameters on "
+    r"mode accepts a CSV or FIT run, or the built-in example interval run, "
+    r"uses the recorded or available grade-adjusted pace, and reports RMSE, "
+    r"MAE and bias (model minus actual). The fit button estimates the active model's parameters on "
     r"that run. The overall assumption is that the runner can hold the "
     r"prescribed paces; fatigue enters only through the drift models."
 )
@@ -386,6 +405,14 @@ class TheRunningModel(App):
         )
         self.pace_data_upload.on_upload_complete(self._on_pace_data_uploaded)
         self.pace_data_upload.on_clear(self._on_pace_data_cleared)
+        self.pace_example_button = QBtn(
+            ui_label="Load example run",
+            ui_no_caps=True,
+            ui_outline=True,
+            ui_color="secondary",
+            ui_dense=True,
+        )
+        self.pace_example_button.on_click(self._load_example_run)
         self.pace_data_status = Div("No run loaded.", ui_class="text-caption")
         self.pace_gap_widget = QCheckbox(
             "grade-adjusted pace",
@@ -407,6 +434,7 @@ class TheRunningModel(App):
         self.pace_data_group = Div(
             Div("Real-world run", ui_style=_GROUP_STYLE),
             self.pace_data_upload,
+            self.pace_example_button,
             self.pace_data_status,
             self.pace_gap_widget,
             self.pace_fit_button,
@@ -427,6 +455,14 @@ class TheRunningModel(App):
         )
         self.drift_data_upload.on_upload_complete(self._on_drift_data_uploaded)
         self.drift_data_upload.on_clear(self._on_drift_data_cleared)
+        self.drift_example_button = QBtn(
+            ui_label="Load example run",
+            ui_no_caps=True,
+            ui_outline=True,
+            ui_color="secondary",
+            ui_dense=True,
+        )
+        self.drift_example_button.on_click(self._load_example_run)
         self.drift_data_status = Div("No run loaded.", ui_class="text-caption")
         self.drift_gap_widget = QCheckbox(
             "grade-adjusted pace",
@@ -448,6 +484,7 @@ class TheRunningModel(App):
         self.drift_data_group = Div(
             Div("Real-world run", ui_style=_GROUP_STYLE),
             self.drift_data_upload,
+            self.drift_example_button,
             self.drift_data_status,
             self.drift_gap_widget,
             self.drift_fit_button,
@@ -468,6 +505,14 @@ class TheRunningModel(App):
         )
         self.slow_data_upload.on_upload_complete(self._on_slow_data_uploaded)
         self.slow_data_upload.on_clear(self._on_slow_data_cleared)
+        self.slow_example_button = QBtn(
+            ui_label="Load example run",
+            ui_no_caps=True,
+            ui_outline=True,
+            ui_color="secondary",
+            ui_dense=True,
+        )
+        self.slow_example_button.on_click(self._load_example_run)
         self.slow_data_status = Div("No run loaded.", ui_class="text-caption")
         self.slow_gap_widget = QCheckbox(
             "grade-adjusted pace",
@@ -489,6 +534,7 @@ class TheRunningModel(App):
         self.slow_data_group = Div(
             Div("Real-world run", ui_style=_GROUP_STYLE),
             self.slow_data_upload,
+            self.slow_example_button,
             self.slow_data_status,
             self.slow_gap_widget,
             self.slow_fit_button,
@@ -1043,11 +1089,26 @@ class TheRunningModel(App):
     def _on_slow_data_uploaded(self, *_args):
         self._load_run_upload(self.slow_data_upload)
 
+    def _load_example_run(self, *_args):
+        try:
+            text = _example_run_csv()
+        except Exception as exc:
+            self._set_run_status(
+                f"Could not load the example run: {exc}", error=True
+            )
+            return
+        self._load_run_payload(
+            text.encode("utf-8"), "example interval session"
+        )
+
     def _load_run_upload(self, upload):
         payload = upload.file_data
         source = upload.filename or "uploaded CSV"
         if payload is None:
             return
+        self._load_run_payload(payload, source)
+
+    def _load_run_payload(self, payload, source):
         try:
             self.pace_data = parse_run_file(payload, source=source)
         except ValueError as exc:
@@ -1085,8 +1146,13 @@ class TheRunningModel(App):
             gap_text = " Grade-adjusted pace available."
         else:
             gap_text = ""
+        prefix = (
+            "Example interval session: "
+            if source.startswith("example ")
+            else ""
+        )
         self._set_run_status(
-            f"Loaded {self.pace_data.size} points over "
+            f"{prefix}Loaded {self.pace_data.size} points over "
             f"{self.pace_data.duration_min:.1f} min{distance_text}. "
             f"H_start set to {first_hr:.0f} bpm.{gap_text}"
         )
@@ -1605,8 +1671,6 @@ class TheRunningModel(App):
             lambda v: h_inf_linear_capped(v, h_rest_si, k_lin_si, h_max_si),
         )
         y_model = np.minimum(y_model, h_max_si)
-
-        y_model = np.minimum(y_model, si["h_max"])
         model_at_data = np.interp(
             times, s_to_min(t_model), hz_to_bpm(y_model)
         )
@@ -1994,8 +2058,6 @@ class TheRunningModel(App):
             beta=beta_si,
         )
         y_model = np.minimum(y_model, h_max_si)
-
-        y_model = np.minimum(y_model, si["h_max"])
         model_at_data = np.interp(
             times, s_to_min(t_model), hz_to_bpm(y_model)
         )

@@ -95,10 +95,13 @@ pace_min_per_km,hr_bpm
 
 The points are overlaid on the steady-state plot.
 
-**A real run** is uploaded in the pace-driven or cardiac-drift sidebar after
-selecting **Data** as the run type. The upload is shared by both tabs. Three
-formats are accepted: a simple CSV, a Garmin CSV export, or a binary FIT
-file.
+**A real run** is uploaded in the pace-driven, cardiac-drift or slow-component
+sidebar after selecting **Data** as the run type. The upload is shared by all
+tabs, and a **Load example run** button loads a built-in interval session
+without any upload. Three formats are accepted: a simple CSV, a Garmin CSV
+export, or a binary FIT file. The bundled example is a plain `time,pace,hr`
+CSV (`src/the_running_model/examples/interval_session.csv`) with no location
+or device metadata.
 
 Simple format:
 

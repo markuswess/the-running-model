@@ -281,3 +281,20 @@ def test_fit_crc_check():
     assert data.size >= 2
     with pytest.raises(ValueError, match="crc_check"):
         parse_run_fit(bytes(payload), crc_check="nope")
+
+
+def test_bundled_example_run_is_a_plain_csv():
+    from importlib.resources import files
+
+    text = (
+        files("the_running_model")
+        / "examples"
+        / "interval_session.csv"
+    ).read_text(encoding="utf-8")
+    assert text.splitlines()[0] == "time,pace,hr"
+    data = parse_run_csv(text.encode("utf-8"))
+    assert 500 <= data.size <= 700
+    assert data.duration_min == pytest.approx(50.3, abs=1.0)
+    assert 3.0 < float(np.median(data.pace)) < 4.5
+    assert data.hr.min() < 100
+    assert data.hr.max() > 160

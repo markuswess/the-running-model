@@ -101,3 +101,57 @@ def test_slow_data_asymptote_stays_in_bpm():
     assert asymptote.max() < 250.0
     assert model.max() < 250.0
     assert asymptote.min() > 100.0
+
+
+def test_data_mode_drawers_render_the_bundled_example():
+    from types import MethodType, SimpleNamespace
+
+    import numpy as np
+
+    from the_running_model.app import TheRunningModel, _example_run_csv
+    from the_running_model.data import parse_run_csv
+    from the_running_model.parameters import Parameters
+
+    data = parse_run_csv(_example_run_csv().encode("utf-8"))
+    cases = (
+        ("_draw_pace_data", "plot_pace", "pace_error", "model"),
+        ("_draw_drift_data", "plot_drift", "drift_error", "drift model"),
+        ("_draw_slow_data", "plot_slow", "slow_error", "slow model"),
+    )
+
+    class Plot:
+        fig = None
+
+        def draw(self, fig):
+            self.fig = fig
+
+    class Widget:
+        ui_children = []
+        ui_style = ""
+
+    for method_name, plot_attr, error_attr, trace_name in cases:
+        fake = SimpleNamespace(
+            params=Parameters(),
+            pace_data=data,
+            use_gap=SimpleNamespace(value=False),
+            _pace_trace_name=lambda _data: "data pace",
+            _downsample_run_data=TheRunningModel._downsample_run_data,
+            _set_error=lambda _widget, _text: None,
+        )
+        setattr(fake, plot_attr, Plot())
+        setattr(fake, error_attr, Widget())
+        if trace_name == "slow model":
+            fake._slow_settings = MethodType(
+                TheRunningModel._slow_settings, fake
+            )
+            fake._slow_si = TheRunningModel._slow_si
+            fake._slow_functions = TheRunningModel._slow_functions
+            fake._asymptote_bpm = TheRunningModel._asymptote_bpm
+
+        getattr(TheRunningModel, method_name)(fake)
+
+        fig = getattr(fake, plot_attr).fig
+        traces = {trace.name: trace for trace in fig.data}
+        model = np.asarray(traces[trace_name].y, dtype=float)
+        assert np.all(np.isfinite(model))
+        assert model.max() <= 190.0 + 1e-6
